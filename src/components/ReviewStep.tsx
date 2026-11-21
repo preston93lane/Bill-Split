@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatMoney } from "../lib/money";
 import { billTotal, checkBill, itemsTotal, makeItem } from "../lib/receipt";
 import type { Bill, Item } from "../lib/types";
@@ -138,6 +138,11 @@ export function ReviewStep({
               </button>
             );
           })}
+          <CustomTipInput
+            subtotal={subtotal}
+            tipCents={bill.tipCents}
+            onChange={(tipCents) => onChange({ ...bill, tipCents })}
+          />
         </div>
 
         <div className="charge-row">
@@ -174,5 +179,56 @@ export function ReviewStep({
         </button>
       </footer>
     </main>
+  );
+}
+
+/**
+ * Type your own tip percentage (e.g. 17.5). Like the preset buttons, it's a
+ * percentage of the items subtotal, before tax.
+ */
+function CustomTipInput({
+  subtotal,
+  tipCents,
+  onChange,
+}: {
+  subtotal: number;
+  tipCents: number;
+  onChange: (tipCents: number) => void;
+}) {
+  const presetCents = TIP_PRESETS.map((pct) => Math.round((subtotal * pct) / 100));
+  // A tip that isn't one of the presets is "custom": show its percentage here.
+  const isCustom = tipCents > 0 && subtotal > 0 && !presetCents.includes(tipCents);
+  const currentPct = isCustom ? String(Math.round((tipCents / subtotal) * 1000) / 10) : "";
+  const [text, setText] = useState(currentPct);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setText(currentPct);
+  }, [currentPct, focused]);
+
+  return (
+    <label className={`chip tip-custom ${isCustom ? "chip-on" : ""}`}>
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label="Custom tip percentage"
+        placeholder="Custom"
+        value={text}
+        disabled={subtotal <= 0}
+        onFocus={(e) => {
+          setFocused(true);
+          e.currentTarget.select();
+        }}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => {
+          const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+          setText(cleaned);
+          const pct = Number(cleaned);
+          if (cleaned === "" || !Number.isFinite(pct)) return;
+          onChange(Math.round((subtotal * Math.min(pct, 100)) / 100));
+        }}
+      />
+      {(text || focused) && <span aria-hidden="true">%</span>}
+    </label>
   );
 }

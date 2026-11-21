@@ -624,11 +624,62 @@ input[type="text"]:focus {
 }
 
 .tip-presets {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 1.3fr;
+  gap: 6px;
   margin-top: -2px;
+}
+
+.tip-presets .chip {
+  padding: 6px 4px;
+  min-height: 38px;
+}
+
+.tip-custom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: text;
+}
+
+.tip-custom:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.tip-custom input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* prevents iOS zoom on focus */
+  font-weight: 600;
+  text-align: center;
+  padding: 0;
+  min-height: 0;
+  height: auto;
+  border-radius: 0;
+}
+
+.tip-custom input:focus {
+  box-shadow: none;
+}
+
+.tip-custom input::placeholder {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tip-custom:has(input:not(:placeholder-shown)) input {
+  text-align: right;
+}
+
+.tip-custom.chip-on input::placeholder {
+  color: inherit;
 }
 
 /* ---------- Split: people bar ---------- */
