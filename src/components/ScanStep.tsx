@@ -3,6 +3,7 @@ import { scanReceipt } from "../lib/image";
 import { billFromParsed, emptyBill, makeItem } from "../lib/receipt";
 import { sampleBill } from "../lib/sample";
 import type { Bill } from "../lib/types";
+import { debtors, dueCents } from "../lib/payments";
 import { computeSplit } from "../lib/split";
 import type { SavedBill } from "../state";
 import { Icon } from "./common";
@@ -110,7 +111,10 @@ export function ScanStep({
           <h2 className="field-label">Unfinished bills</h2>
           {unfinished.map((saved) => {
             const s = saved.state;
-            const left = s.bill ? computeSplit(s.bill, s.people, s.claims).unclaimed.length : 0;
+            const split = s.bill ? computeSplit(s.bill, s.people, s.claims) : null;
+            const left = split?.unclaimed.length ?? 0;
+            const owers = split ? debtors(split, s.payerId) : [];
+            const paidCount = owers.filter((p) => dueCents(p, s.paid ?? {}) === 0).length;
             const done = s.people.filter((p) => p.done).length;
             return (
               <div key={saved.savedAt} className="unfinished-row">
@@ -122,6 +126,7 @@ export function ScanStep({
                     {s.people.length} {s.people.length === 1 ? "person" : "people"}
                     {s.sharedTab ? ` · ${done} done` : ""}
                     {left ? ` · ${left} item${left === 1 ? "" : "s"} left` : " · all claimed"}
+                    {paidCount ? ` · ${paidCount} of ${owers.length} paid` : ""}
                   </span>
                 </button>
                 <button

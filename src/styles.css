@@ -1458,6 +1458,37 @@ input[type="text"]:focus {
   font-size: 0.9rem;
 }
 
+.paid-card .card-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.paid-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.paid-row p {
+  margin: 0;
+}
+
+.pay-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pay-actions .btn {
+  flex: 1;
+}
+
+.pay-actions + .venmo-btn {
+  margin-top: 8px;
+}
+
 /* ---------- Shared bills ---------- */
 
 .live-card {

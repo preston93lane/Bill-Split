@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyBill, makeItem } from "./receipt";
-import { buildShareText } from "./share";
+import { buildShareText, paymentReminderText } from "./share";
 import { computeSplit } from "./split";
 import type { Person } from "./types";
 import { cleanVenmoUsername, venmoPayLink, venmoRequestLink } from "./venmo";
@@ -30,9 +30,49 @@ describe("venmo links", () => {
     const text = buildShareText(bill, split, { payer: p, venmo: "Preston-Lane", details: false });
     expect(text).toContain("Preston: $10.00 (paid the bill)");
     expect(text).toContain("Pay Preston on Venmo (@Preston-Lane):");
-    expect(text).toContain("Andrew: https://venmo.com/Preston-Lane?txn=pay&amount=20.00");
-    expect(text).not.toContain("Preston: https://");
+    expect(text).toContain("\n\nAndrew\nhttps://venmo.com/Preston-Lane?txn=pay&amount=20.00");
+    expect(text).not.toContain("Preston\nhttps://");
     expect(text).not.toContain("Details");
+  });
+});
+
+describe("tracking who paid", () => {
+  const andrew: Person = { id: "a", name: "Andrew", color: 0 };
+  const nathan: Person = { id: "n", name: "Nathan", color: 1 };
+  const preston: Person = { id: "p", name: "Preston", color: 2 };
+  const burger = makeItem("Burger", 2000);
+  const tacos = makeItem("Tacos", 1200);
+  const soda = makeItem("Soda", 300);
+  const bill = { ...emptyBill(), merchant: "Joe's", items: [burger, tacos, soda] };
+  const split = computeSplit(bill, [andrew, nathan, preston], {
+    [burger.id]: ["a"],
+    [tacos.id]: ["n"],
+    [soda.id]: ["p"],
+  });
+  const options = { payer: preston, venmo: "Preston-Lane" };
+
+  it("separates each name and link with a blank line", () => {
+    const text = buildShareText(bill, split, { ...options, details: false });
+    expect(text).toMatch(/\n\nAndrew\nhttps:\S+\n\nNathan\nhttps:\S+$/);
+  });
+
+  it("leaves people who paid out of the pay links", () => {
+    const text = buildShareText(bill, split, { ...options, details: false, paid: { a: 2000 } });
+    expect(text).toContain("Andrew: $20.00 (paid)");
+    expect(text).not.toContain("Andrew\nhttps://");
+    expect(text).toContain("Nathan\nhttps://");
+  });
+
+  it("asks only for what's still due", () => {
+    const unpaid = split.people.filter((p) => p.person.id !== "p");
+    const text = paymentReminderText(bill, unpaid, { ...options, paid: { a: 1500 } });
+    expect(text).toContain("Andrew — $5.00\nhttps://venmo.com/Preston-Lane?txn=pay&amount=5.00");
+    expect(text).toContain("\n\nNathan — $12.00\nhttps://");
+  });
+
+  it("writes a personal reminder for one person", () => {
+    const text = paymentReminderText(bill, [split.people[0]!], options);
+    expect(text).toMatch(/^⏰ Hey Andrew! Reminder to pay Preston \$20\.00 for Joe's\.\nhttps:\S+$/);
   });
 });
 

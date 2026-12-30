@@ -227,6 +227,8 @@ export function App({ openTabId }: { openTabId?: string } = {}) {
           onSetPayer={(id) => dispatch({ type: "setPayer", id })}
           venmo={state.venmo}
           onVenmoChange={(venmo) => dispatch({ type: "setVenmo", venmo })}
+          paid={state.paid}
+          onSetPaid={(id, cents) => dispatch({ type: "setPaid", id, cents })}
           notify={notify}
         />
       )}

@@ -44,6 +44,8 @@ export interface AppState {
   payerId: string | null;
   /** The payer's Venmo username, for pay links. */
   venmo: string;
+  /** personId -> cents paid back to the payer. Kept on the host's phone only. */
+  paid: Record<string, number>;
   /** Set once the host shares the bill so friends can claim on their phones. */
   sharedTab: { id: string; hostKey: string } | null;
 }

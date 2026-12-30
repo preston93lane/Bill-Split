@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { formatMoney } from "../lib/money";
+import { debtors, dueCents, type Paid } from "../lib/payments";
 import { billTotal, itemsTotal } from "../lib/receipt";
-import { buildShareText } from "../lib/share";
+import { buildShareText, paymentReminderText } from "../lib/share";
 import { renderShareImage } from "../lib/shareImage";
-import { computeSplit, shareLabel } from "../lib/split";
+import { computeSplit, shareLabel, type PersonTotal } from "../lib/split";
+import { shareOrCopy } from "../lib/tabApi";
 import type { Bill, Claims, Person } from "../lib/types";
 import {
   cleanVenmoUsername,
@@ -52,6 +54,8 @@ export function ResultsStep({
   onSetPayer,
   venmo: venmoRaw,
   onVenmoChange,
+  paid = {},
+  onSetPaid,
   notify,
   viewerId,
 }: {
@@ -62,6 +66,9 @@ export function ResultsStep({
   onSetPayer: (id: string | null) => void;
   venmo: string;
   onVenmoChange: (venmo: string) => void;
+  /** Who has paid back; only the host tracks this. */
+  paid?: Paid;
+  onSetPaid?: (id: string, cents: number | null) => void;
   notify: (message: string) => void;
   /** A friend viewing a shared bill: read-only, with their own total up top. */
   viewerId?: string;
@@ -76,6 +83,9 @@ export function ResultsStep({
   const readOnly = viewerId !== undefined;
   const viewer = split.people.find((p) => p.person.id === viewerId);
   const unclaimedCount = split.unclaimed.length;
+  const owers = debtors(split, payerId);
+  const unpaid = owers.filter((p) => dueCents(p, paid) > 0);
+  const stillOwed = unpaid.reduce((sum, p) => sum + dueCents(p, paid), 0);
 
   // When the payer changes, use their Venmo username from an earlier bill if
   // there is one; otherwise keep what's set (usually your own).
@@ -87,7 +97,13 @@ export function ResultsStep({
     if (remembered) onVenmoChange(remembered);
   }, [payer?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fullText = () => buildShareText(bill, split, { payer, venmo });
+  const fullText = () => buildShareText(bill, split, { payer, venmo, paid });
+
+  async function remind(who: PersonTotal[]) {
+    const result = await shareOrCopy(paymentReminderText(bill, who, { payer, venmo, paid }));
+    if (result === "copied") notify("Copied — paste it into a text");
+    if (result === "failed" || result === "blocked") notify("Couldn't share");
+  }
 
   async function share() {
     setSharing(true);
@@ -98,7 +114,7 @@ export function ResultsStep({
         try {
           const blob = await renderShareImage(bill, split, payer, venmo);
           const file = new File([blob], "bill-split.png", { type: "image/png" });
-          const text = buildShareText(bill, split, { payer, venmo, details: false });
+          const text = buildShareText(bill, split, { payer, venmo, paid, details: false });
           if (navigator.canShare?.({ files: [file] })) {
             await navigator.share({ files: [file], text });
             return;
@@ -229,12 +245,38 @@ export function ResultsStep({
           <Icon name="copy" />
         </button>
       </div>
+
+      {owers.length > 0 && (
+        <section className="card paid-card">
+          <div className="card-head">
+            <h2>
+              {owers.length - unpaid.length} of {owers.length} paid
+            </h2>
+            <span className={unpaid.length ? "warn-text" : "ok-text"}>
+              {unpaid.length ? `${formatMoney(stillOwed)} still owed` : "All paid back"}
+            </span>
+          </div>
+          <p className="muted small">
+            {!payer
+              ? "Pick who paid the bill above so they aren't included in reminders."
+              : "Tap “Mark paid” below as money comes in."}
+          </p>
+          {unpaid.length > 0 && (
+            <button type="button" className="btn btn-secondary" onClick={() => void remind(unpaid)}>
+              <Icon name="share" size={16} /> Remind {unpaid.length === 1 ? unpaid[0]!.person.name : `the ${unpaid.length} who haven't paid`}
+            </button>
+          )}
+        </section>
+      )}
         </>
       )}
 
       <ul className="person-cards">
         {split.people.map((p) => {
           const isPayer = p.person.id === payerId;
+          const due = dueCents(p, paid);
+          const paidSoFar = paid[p.person.id] ?? 0;
+          const owes = !isPayer && p.totalCents > 0;
           return (
             <li
               key={p.person.id}
@@ -272,10 +314,47 @@ export function ResultsStep({
                 <p className="paid-note">
                   <Icon name="check" size={16} /> Paid the bill
                 </p>
-              ) : !readOnly && payer && p.totalCents > 0 ? (
-                <a className="btn btn-secondary venmo-btn" href={venmoRequestLink(p.totalCents, note)}>
-                  Request {formatMoney(p.totalCents)} on Venmo
-                </a>
+              ) : !readOnly && owes ? (
+                due === 0 ? (
+                  <div className="paid-row">
+                    <p className="paid-note">
+                      <Icon name="check" size={16} /> Paid
+                    </p>
+                    <button type="button" className="link-btn" onClick={() => onSetPaid?.(p.person.id, null)}>
+                      Undo
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {paidSoFar > 0 && (
+                      <div className="paid-row">
+                        <p className="warn-text small">
+                          Paid {formatMoney(paidSoFar)} · {formatMoney(due)} more due
+                        </p>
+                        <button type="button" className="link-btn" onClick={() => onSetPaid?.(p.person.id, null)}>
+                          Undo
+                        </button>
+                      </div>
+                    )}
+                    <div className="pay-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => onSetPaid?.(p.person.id, p.totalCents)}
+                      >
+                        <Icon name="check" size={16} /> Mark paid
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => void remind([p])}>
+                        <Icon name="share" size={16} /> Remind
+                      </button>
+                    </div>
+                    {payer && (
+                      <a className="btn btn-secondary venmo-btn" href={venmoRequestLink(due, note)}>
+                        Request {formatMoney(due)} on Venmo
+                      </a>
+                    )}
+                  </>
+                )
               ) : null}
             </li>
           );

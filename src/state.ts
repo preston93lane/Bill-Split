@@ -21,6 +21,8 @@ export type Action =
   | { type: "toggleClaim"; itemId: string }
   | { type: "setShared"; itemIds: string[]; shared: boolean }
   | { type: "setVenmo"; venmo: string }
+  /** `cents` is what they've paid; null marks them unpaid again. */
+  | { type: "setPaid"; id: string; cents: number | null }
   | { type: "setSharedTab"; tab: { id: string; hostKey: string } | null }
   | { type: "applyRemote"; people: Person[]; claims: Claims }
   | { type: "reset" };
@@ -33,6 +35,7 @@ export const initialState: AppState = {
   activePersonId: null,
   payerId: null,
   venmo: "",
+  paid: {},
   sharedTab: null,
 };
 
@@ -42,7 +45,12 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...initialState, bill: action.bill, venmo: action.venmo ?? "", step: "review" };
 
     case "reopen":
-      return { ...initialState, ...action.state, step: action.state.people.length ? "split" : "review" };
+      // Go back to the totals if that's where it was left (e.g. to mark who paid).
+      return {
+        ...initialState,
+        ...action.state,
+        step: !action.state.people.length ? "review" : action.state.step === "results" ? "results" : "split",
+      };
 
     case "updateBill":
       return { ...state, bill: action.bill };
@@ -77,7 +85,8 @@ export function reducer(state: AppState, action: Action): AppState {
       const activePersonId =
         state.activePersonId === action.id ? (people.at(-1)?.id ?? null) : state.activePersonId;
       const payerId = state.payerId === action.id ? null : state.payerId;
-      return { ...state, people, claims, activePersonId, payerId };
+      const { [action.id]: _removed, ...paid } = state.paid;
+      return { ...state, people, claims, activePersonId, payerId, paid };
     }
 
     case "setPayer":
@@ -85,6 +94,11 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "setVenmo":
       return { ...state, venmo: action.venmo };
+
+    case "setPaid": {
+      const { [action.id]: _previous, ...others } = state.paid;
+      return { ...state, paid: action.cents === null ? others : { ...others, [action.id]: action.cents } };
+    }
 
     case "setSharedTab":
       return { ...state, sharedTab: action.tab };
